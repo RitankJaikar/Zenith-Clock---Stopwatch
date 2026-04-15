@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zenith | Time & Focus</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0a0a0a;
+            --accent-blue: #3b82f6;
+            --text-glow: rgba(59, 130, 246, 0.5);
+        }
+        body {
+            background-color: var(--bg-color);
+            color: #e5e5e5;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        .digital-font {
+            font-family: 'JetBrains Mono', monospace;
+            letter-spacing: -0.05em;
+        }
+        .glow-text {
+            text-shadow: 0 0 20px var(--text-glow);
+        }
+        .nav-btn {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+        .nav-btn.active {
+            color: var(--accent-blue);
+            border-bottom: 2px solid var(--accent-blue);
+        }
+        .hidden { display: none !important; }
+        
+        #container {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #startStopBtn {
+            transition: background-color 0.2s ease, transform 0.1s ease;
+        }
+
+        .pip-btn {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            opacity: 0.3;
+            transition: opacity 0.3s;
+            z-index: 100;
+        }
+        .pip-btn:hover { opacity: 1; }
+        
+        /* PiP Specific Styling */
+        body.is-pip .pip-btn { display: none !important; }
+        body.is-pip #footer { display: none !important; }
+        body.is-pip { 
+            min-height: 100vh; 
+            width: 100vw; 
+            justify-content: center; 
+            padding-top: 2rem;
+        }
+        body.is-pip #mainNav {
+            top: 1rem;
+        }
+    </style>
+</head>
+<body id="mainBody">
+
+    <!-- Floating Window Toggle -->
+    <button id="pipTrigger" onclick="enterPiP()" class="pip-btn text-[10px] border border-zinc-700 px-2 py-1 rounded text-zinc-500 uppercase tracking-tighter">
+        Pop-out Window
+    </button>
+
+    <!-- Header Navigation -->
+    <nav id="mainNav" class="fixed top-6 flex space-x-6 text-[10px] sm:text-xs font-semibold tracking-widest uppercase text-zinc-500 z-50">
+        <button id="clockTab" class="nav-btn active pb-1">Clock</button>
+        <button id="stopwatchTab" class="nav-btn pb-1">Stopwatch</button>
+    </nav>
+
+    <!-- Main Content Container -->
+    <div id="container" class="px-4">
+        
+        <!-- Digital Clock View -->
+        <div id="clockView" class="flex flex-col items-center">
+            <div class="flex items-baseline">
+                <div id="timeDisplay" class="digital-font text-6xl sm:text-7xl md:text-9xl font-bold text-blue-500 glow-text leading-none">
+                    00:00:00
+                </div>
+                <div id="ampmDisplay" class="text-xl sm:text-2xl md:text-4xl font-bold text-blue-800 ml-2 sm:ml-4 uppercase digital-font">
+                    --
+                </div>
+            </div>
+            <div id="dateDisplay" class="text-zinc-500 text-[10px] sm:text-sm md:text-xl tracking-[0.2em] uppercase font-light mt-2 sm:mt-4 text-center">
+                Loading Date...
+            </div>
+        </div>
+
+        <!-- Stopwatch View -->
+        <div id="stopwatchView" class="hidden flex flex-col items-center">
+            <div id="swDisplay" class="digital-font text-6xl sm:text-7xl md:text-9xl font-bold text-zinc-100 mb-6 sm:mb-8 leading-none">
+                00:00.00
+            </div>
+            
+            <div class="flex space-x-4">
+                <button id="startStopBtn" class="px-6 sm:px-8 py-2 sm:py-3 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold transform active:scale-95">
+                    START
+                </button>
+                <button id="resetBtn" class="px-6 sm:px-8 py-2 sm:py-3 rounded-full border border-zinc-700 hover:bg-zinc-800 text-zinc-300 text-xs sm:text-sm font-bold transform active:scale-95">
+                    RESET
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Footer Quote -->
+    <footer id="footer" class="fixed bottom-8 text-center px-6">
+        <p class="text-zinc-700 text-[9px] sm:text-[10px] italic tracking-widest uppercase">
+            "Cut the noise. Focus on what matters. Respect time."
+        </p>
+    </footer>
+
+    <script>
+        // Global State
+        let activeDoc = document;
+        let swInterval, swStartTime, swElapsedTime = 0, isRunning = false;
+        let currentTab = 'clock';
+
+        // Helper to find elements in the correct window context
+        function getEl(id) {
+            return activeDoc.getElementById(id);
+        }
+
+        // --- Navigation Logic ---
+        function switchTab(tab) {
+            currentTab = tab;
+            const clockView = getEl('clockView');
+            const swView = getEl('stopwatchView');
+            const clockBtn = getEl('clockTab');
+            const swBtn = getEl('stopwatchTab');
+
+            if (tab === 'clock') {
+                clockView.classList.remove('hidden');
+                swView.classList.add('hidden');
+                clockBtn.classList.add('active');
+                swBtn.classList.remove('active');
+            } else {
+                clockView.classList.add('hidden');
+                swView.classList.remove('hidden');
+                clockBtn.classList.remove('active');
+                swBtn.classList.add('active');
+            }
+        }
+
+        // --- Clock Logic ---
+        function updateClock() {
+            const now = new Date();
+            let hours = now.getHours();
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            const seconds = String(now.getSeconds()).padStart(2, '0');
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+
+            hours = hours % 12 || 12;
+            const strHours = String(hours).padStart(2, '0');
+
+            const timeEl = getEl('timeDisplay');
+            const ampmEl = getEl('ampmDisplay');
+            const dateEl = getEl('dateDisplay');
+
+            if (timeEl) timeEl.textContent = `${strHours}:${minutes}:${seconds}`;
+            if (ampmEl) ampmEl.textContent = ampm;
+            if (dateEl) {
+                const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+                dateEl.textContent = now.toLocaleDateString('en-GB', options);
+            }
+        }
+
+        // --- Stopwatch Logic ---
+        function toggleStopwatch() {
+            if (!isRunning) {
+                isRunning = true;
+                swStartTime = Date.now() - swElapsedTime;
+                swInterval = setInterval(updateStopwatch, 10);
+            } else {
+                isRunning = false;
+                clearInterval(swInterval);
+            }
+            updateStopwatchUI();
+        }
+
+        function updateStopwatch() {
+            swElapsedTime = Date.now() - swStartTime;
+            const displayEl = getEl('swDisplay');
+            if (displayEl) {
+                let totalSeconds = Math.floor(swElapsedTime / 1000);
+                let ms = Math.floor((swElapsedTime % 1000) / 10);
+                let mins = Math.floor(totalSeconds / 60);
+                let secs = totalSeconds % 60;
+                displayEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+            }
+        }
+
+        function updateStopwatchUI() {
+            const btn = getEl('startStopBtn');
+            if (!btn) return;
+            
+            if (isRunning) {
+                btn.textContent = 'STOP';
+                btn.classList.remove('bg-blue-600', 'hover:bg-blue-500');
+                btn.classList.add('bg-red-600', 'hover:bg-red-500');
+            } else {
+                btn.textContent = 'START';
+                btn.classList.remove('bg-red-600', 'hover:bg-red-500');
+                btn.classList.add('bg-blue-600', 'hover:bg-blue-500');
+            }
+        }
+
+        function resetStopwatch() {
+            isRunning = false;
+            clearInterval(swInterval);
+            swElapsedTime = 0;
+            const displayEl = getEl('swDisplay');
+            if (displayEl) displayEl.textContent = '00:00.00';
+            updateStopwatchUI();
+        }
+
+        // --- Event Binding (Handled dynamically for PiP) ---
+        function bindEvents() {
+            getEl('clockTab').onclick = () => switchTab('clock');
+            getEl('stopwatchTab').onclick = () => switchTab('stopwatch');
+            getEl('startStopBtn').onclick = () => toggleStopwatch();
+            getEl('resetBtn').onclick = () => resetStopwatch();
+        }
+
+        // --- Windowing Features ---
+        async function enterPiP() {
+            if (!('documentPictureInPicture' in window)) {
+                alert("PiP mode is only supported in modern Chrome/Edge.");
+                return;
+            }
+
+            const pipWindow = await window.documentPictureInPicture.requestWindow({
+                width: 450,
+                height: 250,
+            });
+
+            // Set global active document to the new window
+            activeDoc = pipWindow.document;
+
+            // Copy CSS
+            [...document.styleSheets].forEach((styleSheet) => {
+                try {
+                    const cssRules = [...styleSheet.cssRules].map((rule) => rule.cssText).join('');
+                    const style = document.createElement('style');
+                    style.textContent = cssRules;
+                    activeDoc.head.appendChild(style);
+                } catch (e) {}
+            });
+
+            // Prepare the PiP body
+            activeDoc.body.classList.add('is-pip');
+            activeDoc.body.style.backgroundColor = '#0a0a0a';
+            
+            // Move container
+            const container = document.getElementById('container');
+            const nav = document.getElementById('mainNav');
+            const footer = document.getElementById('footer');
+            
+            activeDoc.body.append(nav, container, footer);
+
+            // Re-bind events to the new DOM elements in PiP window
+            bindEvents();
+
+            // Re-sync UI state in the new window
+            switchTab(currentTab);
+            updateStopwatchUI();
+            updateClock();
+
+            // Handle window closure
+            pipWindow.addEventListener('pagehide', () => {
+                activeDoc = document;
+                document.body.classList.remove('is-pip');
+                document.body.append(nav, container, footer);
+                bindEvents(); // Re-bind back to original doc
+                switchTab(currentTab);
+            });
+        }
+
+        // Initial setup
+        setInterval(updateClock, 1000);
+        updateClock();
+        bindEvents();
+    </script>
+</body>
+</html>
